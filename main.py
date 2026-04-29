@@ -35,6 +35,7 @@ def load_configuration(args: Dict[str, Any]) -> ConfigManager:
         return ConfigManager(config_path)
     except ConfigurationError as e:
         print(f"配置错误: {e}")
+        print("\n提示: 请确保config.ini文件存在且格式正确。")
         sys.exit(1)
 
 
@@ -74,6 +75,7 @@ def execute_command(args: Dict[str, Any], config: ConfigManager,
     command = args.get('command')
     source_dir = args.get('source')
     target_dir = args.get('target')
+    overwrite = args.get('overwrite', False)
     
     if command == 'classify':
         # 分类命令
@@ -86,10 +88,17 @@ def execute_command(args: Dict[str, Any], config: ConfigManager,
             rules = config.get_classification_rules()
             logger.info(f"使用配置文件中的分类规则")
         
+        # 检查规则是否为空
+        if not rules:
+            raise InvalidArgumentError(
+                "分类规则为空。请检查config.ini文件或使用--rules参数指定规则。"
+            )
+        
         return processor.classify_files(
             source_dir=source_dir,
             rules=rules,
-            target_dir=target_dir
+            target_dir=target_dir,
+            overwrite=overwrite
         )
     
     elif command == 'archive':
@@ -99,7 +108,8 @@ def execute_command(args: Dict[str, Any], config: ConfigManager,
         return processor.archive_by_extension(
             source_dir=source_dir,
             target_dir=target_dir,
-            extensions=extensions
+            extensions=extensions,
+            overwrite=overwrite
         )
     
     elif command == 'rename':
@@ -114,7 +124,8 @@ def execute_command(args: Dict[str, Any], config: ConfigManager,
             pattern=pattern,
             replacement=replacement,
             recursive=recursive,
-            test=test
+            test=test,
+            overwrite=overwrite
         )
     
     elif command == 'delete-empty':
@@ -183,7 +194,12 @@ def main():
         
         # 创建文件处理器
         dry_run = args.get('dry_run', False)
-        processor = FileProcessor(logger=logger, dry_run=dry_run)
+        show_progress = args.get('show_progress', True)
+        processor = FileProcessor(
+            logger=logger, 
+            dry_run=dry_run,
+            show_progress=show_progress
+        )
         
         # 记录开始信息
         logger.info("=" * 60)
@@ -192,6 +208,9 @@ def main():
         if args.get('target'):
             logger.info(f"目标目录: {args.get('target')}")
         logger.info(f"试运行模式: {'是' if dry_run else '否'}")
+        logger.info(f"显示进度: {'是' if show_progress else '否'}")
+        if args.get('overwrite'):
+            logger.info(f"覆盖模式: 是")
         logger.info("=" * 60)
         
         # 执行命令
@@ -200,44 +219,54 @@ def main():
         # 记录结束信息
         logger.info("=" * 60)
         logger.info("操作完成")
+        if result:
+            logger.info(f"处理文件数: {result.get('processed', 0)}")
+            logger.info(f"成功: {result.get('success', 0)}")
+            logger.info(f"失败: {result.get('failed', 0)}")
+            logger.info(f"跳过: {result.get('skipped', 0)}")
         logger.info("=" * 60)
         
         sys.exit(0)
         
     except InvalidArgumentError as e:
-        print(f"\n参数错误: {e}")
-        print("\n使用 --help 参数查看帮助信息")
+        print(f"\n❌ 参数错误: {e}")
+        print("\n💡 提示: 使用 --help 参数查看帮助信息")
         sys.exit(2)
         
     except DirectoryNotFoundError as e:
-        print(f"\n目录不存在: {e}")
+        print(f"\n❌ 目录不存在: {e}")
+        print("\n💡 提示: 请检查目录路径是否正确，确保目录存在且有访问权限")
         sys.exit(3)
         
     except PermissionError as e:
-        print(f"\n权限不足: {e}")
+        print(f"\n❌ 权限不足: {e}")
+        print("\n💡 提示: 请检查文件/目录权限，或尝试使用管理员权限运行")
         sys.exit(4)
         
     except FileOperationError as e:
-        print(f"\n文件操作失败: {e}")
+        print(f"\n❌ 文件操作失败: {e}")
+        print("\n💡 提示: 请检查文件是否被其他程序占用，或磁盘空间是否充足")
         sys.exit(5)
         
     except ConfigurationError as e:
-        print(f"\n配置错误: {e}")
+        print(f"\n❌ 配置错误: {e}")
+        print("\n💡 提示: 请检查config.ini文件格式是否正确")
         sys.exit(6)
         
     except FileProcessorError as e:
-        print(f"\n处理错误: {e}")
+        print(f"\n❌ 处理错误: {e}")
         sys.exit(7)
         
     except KeyboardInterrupt:
-        print("\n\n操作被用户中断")
+        print("\n\n⚠️ 操作被用户中断")
         sys.exit(130)
         
     except Exception as e:
         # 捕获未预期的异常
-        print(f"\n发生未预期的错误: {e}")
-        print("\n详细错误信息:")
+        print(f"\n❌ 发生未预期的错误: {e}")
+        print("\n📋 详细错误信息:")
         traceback.print_exc()
+        print("\n💡 提示: 如果问题持续存在，请检查日志文件获取更多信息")
         sys.exit(99)
 
 
